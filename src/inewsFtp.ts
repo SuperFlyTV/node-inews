@@ -183,8 +183,10 @@ export class INewsClient extends EventEmitter {
 
 					this._setStatus('connecting')
 
+					const { host: parsedHost, port: parsedPort } = parseHostPort(this._currentHost)
 					const ftpConnConfig = {
-						host: this._currentHost,
+						host: parsedHost,
+						port: parsedPort,
 						user: this.config.user,
 						password: this.config.password,
 					}
@@ -508,6 +510,17 @@ export class INewsClient extends EventEmitter {
 			}
 		}
 	}
+}
+
+function parseHostPort(hostStr: string): { host: string; port?: number } {
+	const parts = hostStr.split(':')
+	if (parts.length === 2) {
+		const port = parseInt(parts[1], 10)
+		if (!isNaN(port) && port > 0 && port <= 65535) {
+			return { host: parts[0], port }
+		}
+	}
+	return { host: hostStr }
 }
 
 async function sleep(milliseconds: number): Promise<void> {
