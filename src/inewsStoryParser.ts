@@ -1,7 +1,7 @@
 import htmlparser = require('htmlparser')
 import camelcase = require('camelcase')
 import unescape = require('unescape')
-import { INewsFieldAttributes, INewsFieldName, INewsStory } from './types/inews'
+import { INewsFieldAttributes, INewsFieldName, INewsStory, NsmlNode } from './types/inews'
 
 export default async (nsml: string): Promise<INewsStory> => {
 	return new Promise((resolve, reject) => {
@@ -87,6 +87,32 @@ function stringifyAttributes(attributes: htmlparser.NodeAttributes): string {
 	return attrStr
 }
 
+function nodesToNsml(nodes: htmlparser.DOM | undefined): NsmlNode[] {
+	if (!Array.isArray(nodes)) {
+		return []
+	}
+
+	return nodes.flatMap((node): NsmlNode[] => {
+		if (node.type === 'tag') {
+			const attrs: Record<string, string> = {}
+			const rawAttrs = node.attribs || {}
+			for (const key in rawAttrs) {
+				attrs[key] = unescape(rawAttrs[key])
+			}
+			return [
+				{
+					tag: node.name,
+					attrs,
+					children: nodesToNsml(node.children),
+				},
+			]
+		} else if (node.type === 'text' && node.data.trim()) {
+			return [{ text: unescape(node.data) }]
+		}
+		return []
+	})
+}
+
 function nodesToArray(nodes: htmlparser.DOM, tag: string) {
 	let lines: string[] = []
 
@@ -124,6 +150,7 @@ function parseNsmlNode(node: htmlparser.Node, story: Partial<INewsStory>) {
 				break
 			case 'body':
 				story.body = unescape(stringifyNodes(node.children))
+				story.bodyNodes = nodesToNsml(node.children)
 				break
 			case 'meta':
 				story.meta = node.attribs
