@@ -96,7 +96,7 @@ interface NsmlText {
 }
 ```
 
-Whitespace-only text nodes are omitted. Text and attribute values are unescaped.
+Whitespace-only text nodes are omitted. Text and attribute values are unescaped (leaf nodes only — see below).
 
 Example body:
 
@@ -121,3 +121,41 @@ becomes:
 	},
 ]
 ```
+
+## NSML parsing behaviour (caveats)
+
+Parsing uses the legacy `htmlparser` package, not a full XML parser. A few deliberate (and imperfect) transforms exist so real iNews traffic — especially MOS attachments — keeps working in production.
+
+### CDATA is stripped before parse
+
+Before parsing, every `<![CDATA[` and `]]>` marker is removed from the raw NSML string:
+
+```js
+nsml.replace(/<!\[CDATA\[|]]>/g, '')
+```
+
+**Why:** iNews often splits large MOS payloads across multiple CDATA sections mid-content (`]]><![CDATA[`). `htmlparser` does not handle CDATA correctly; stripping the markers lets the chunks concatenate into tag soup that can be walked and re-stringified into `attachments`.
+
+**Semantic cost:** In XML, `<foo><![CDATA[<p>]]></foo>` is equivalent to `<foo>&lt;p&gt;</foo>` — both mean a **text** node `"<p>"`. After this strip, the input becomes `<foo><p></foo>`, which parses as a real child **element** `<p>`. That is a different tree.
+
+In practice CDATA appears in `<attachment>` payloads whose contents are meant to be treated as markup (MOS XML), not as opaque text containing angle brackets. Treat this as a production hack for that case, not a correct CDATA implementation.
+
+### Entity unescaping
+
+`htmlparser` leaves entities undecoded in text (`&amp;`, `&lt;` stay as written).
+
+| Field | How unescape is applied |
+| --- | --- |
+| `fields.*.value`, cue lines | Unescape plain text — correct and desirable |
+| `body` (string) | `unescape(stringifyNodes(...))` on the **whole** re-serialized HTML string |
+| `bodyNodes` | Unescape only **text** and **attribute** leaves |
+
+Unescaping the entire `body` string can turn text that was entity-encoded into tag-shaped substrings. For example, text `&lt;pi&gt;fake&lt;/pi&gt;` becomes `<pi>fake</pi>` inside the string, so regex consumers may see a fake `<pi>` that was never an element.
+
+`bodyNodes` avoids inventing structure: the same input becomes `{ text: '<pi>fake</pi>' }` under the parent element.
+
+### Practical guidance
+
+- Prefer **`bodyNodes`** for new blueprint/gateway logic.
+- Do not assume `body` is round-trippable or safe to re-parse as HTML.
+- Expect attachment parsing to depend on the CDATA strip; changing that without a CDATA-capable parser will break MOS payloads.
