@@ -223,4 +223,46 @@ describe('inewsStoryParser', () => {
 			},
 		})
 	})
+
+	it('parses <body> into body string and bodyNodes tree', async () => {
+		const nsml = `<nsml version="-//AVID//DTD NSML 1.0//EN">
+		<story>
+		<body><p><pi>START ITEM</pi></p><p><a idref="0"></a></p><p><cc>Prompter &amp; script</cc></p></body>
+		</story>
+		`
+
+		const output = await parseNsml(nsml)
+		expect(output.body).toBe(
+			'<p><pi>START ITEM</pi></p><p><a idref="0"></a></p><p><cc>Prompter & script</cc></p>'
+		)
+		expect(output.bodyNodes).toEqual([
+			{
+				tag: 'p',
+				attrs: {},
+				children: [{ tag: 'pi', attrs: {}, children: [{ text: 'START ITEM' }] }],
+			},
+			{
+				tag: 'p',
+				attrs: {},
+				children: [{ tag: 'a', attrs: { idref: '0' }, children: [] }],
+			},
+			{
+				tag: 'p',
+				attrs: {},
+				children: [{ tag: 'cc', attrs: {}, children: [{ text: 'Prompter & script' }] }],
+			},
+		])
+	})
+
+	it('sets empty bodyNodes when <body> has no content', async () => {
+		const nsml = `<nsml version="-//AVID//DTD NSML 1.0//EN">
+		<story>
+		<body></body>
+		</story>
+		`
+
+		const output = await parseNsml(nsml)
+		expect(output.body).toBe('')
+		expect(output.bodyNodes).toEqual([])
+	})
 })

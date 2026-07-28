@@ -1,5 +1,21 @@
 export type UnparsedCue = string[] | null
 
+/**
+ * JSON-serializable NSML node tree (children of `<body>`, etc.).
+ * Intentionally minimal — no selector/mutation API.
+ */
+export type NsmlNode = NsmlElement | NsmlText
+
+export interface NsmlElement {
+	tag: string
+	attrs: Record<string, string>
+	children: NsmlNode[]
+}
+
+export interface NsmlText {
+	text: string
+}
+
 export interface INewsStory {
 	id: string
 	identifier: string
@@ -7,7 +23,10 @@ export interface INewsStory {
 	fields: INewsFields
 	meta: INewsMetaData
 	cues: Array<UnparsedCue | null>
+	/** Re-serialized HTML of `<body>` children (legacy). Prefer `bodyNodes` when available. */
 	body?: string
+	/** Parsed children of `<body>` as a JSON-serializable node tree. */
+	bodyNodes?: NsmlNode[]
 	attachments: { [key: string]: string }
 }
 
